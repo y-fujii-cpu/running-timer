@@ -1,0 +1,327 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f4f6fa">
+<title>持久走計測アプリ</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 20px 14px;
+  background: #f4f6fa;
+  color: #202938;
+  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+}
+main {
+  max-width: 520px;
+  margin: 0 auto;
+}
+h1 {
+  text-align: center;
+  font-size: 23px;
+  margin: 12px 0 24px;
+}
+.timer-box {
+  background: white;
+  border-radius: 20px;
+  padding: 28px 12px;
+  text-align: center;
+  box-shadow: 0 3px 14px #0000000d;
+}
+#timer {
+  font-size: clamp(38px, 11vw, 58px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -2px;
+}
+.status {
+  color: #697586;
+  margin-top: 8px;
+  font-size: 14px;
+}
+.buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 18px;
+}
+button {
+  border: 0;
+  border-radius: 14px;
+  min-height: 58px;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:disabled {
+  opacity: .35;
+  cursor: not-allowed;
+}
+.start { background: #16834b; color: white; }
+.stop { background: #d94343; color: white; }
+.record {
+  width: 100%;
+  min-height: 86px;
+  margin-top: 14px;
+  background: #2365d8;
+  color: white;
+  font-size: 23px;
+}
+.record small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  margin-top: 4px;
+}
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+.actions button {
+  min-height: 48px;
+  font-size: 15px;
+  background: #e5e9f0;
+  color: #344054;
+}
+.actions .download {
+  background: #26364d;
+  color: white;
+}
+.section {
+  margin-top: 24px;
+  background: white;
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: 0 3px 14px #0000000d;
+}
+.section h2 {
+  margin: 0 0 14px;
+  font-size: 18px;
+}
+.count {
+  color: #2365d8;
+  font-weight: 700;
+  margin-left: 6px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th, td {
+  padding: 12px 8px;
+  border-bottom: 1px solid #edf0f4;
+  text-align: center;
+}
+th {
+  color: #667085;
+  font-size: 13px;
+  font-weight: 600;
+}
+td { font-size: 16px; }
+.empty {
+  color: #98a2b3;
+  text-align: center;
+  padding: 25px 5px;
+}
+.note {
+  text-align: center;
+  color: #8a94a4;
+  font-size: 12px;
+  margin: 18px 0;
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>持久走計測アプリ</h1>
+
+  <section class="timer-box">
+    <div id="timer">00:00:00.00</div>
+    <div class="status" id="status">スタートを押してください</div>
+  </section>
+
+  <div class="buttons">
+    <button class="start" id="startBtn">スタート</button>
+    <button class="stop" id="stopBtn" disabled>ストップ</button>
+  </div>
+
+  <button class="record" id="recordBtn" disabled>
+    ゴール記録
+    <small>次の順位を記録します</small>
+  </button>
+
+  <div class="actions">
+    <button id="undoBtn" disabled>直前の記録を取り消す</button>
+    <button class="download" id="downloadBtn" disabled>CSVダウンロード</button>
+  </div>
+
+  <section class="section">
+    <h2>ゴール記録 <span class="count" id="count">0人</span></h2>
+    <table>
+      <thead>
+        <tr><th>順位</th><th>経過タイム</th></tr>
+      </thead>
+      <tbody id="records">
+        <tr><td colspan="2" class="empty">まだ記録はありません</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <p class="note">記録データはこの端末内で管理されます。終了前にCSVを保存してください。</p>
+</main>
+
+<script>
+const timer = document.getElementById("timer");
+const statusText = document.getElementById("status");
+const startBtn = document.getElementById("startBtn");
+const stopBtn = document.getElementById("stopBtn");
+const recordBtn = document.getElementById("recordBtn");
+const undoBtn = document.getElementById("undoBtn");
+const downloadBtn = document.getElementById("downloadBtn");
+const recordsBody = document.getElementById("records");
+const count = document.getElementById("count");
+
+let started = false;
+let running = false;
+let startAt = 0;
+let elapsedBefore = 0;
+let animationId = null;
+let records = [];
+
+function elapsed() {
+  if (!started) return 0;
+  return elapsedBefore + (running ? performance.now() - startAt : 0);
+}
+
+function formatTime(ms) {
+  const centiseconds = Math.floor(ms / 10);
+  const hours = Math.floor(centiseconds / 360000);
+  const minutes = Math.floor((centiseconds % 360000) / 6000);
+  const seconds = Math.floor((centiseconds % 6000) / 100);
+  const fraction = centiseconds % 100;
+
+  return [
+    String(hours).padStart(2, "0"),
+    String(minutes).padStart(2, "0"),
+    String(seconds).padStart(2, "0")
+  ].join(":") + "." + String(fraction).padStart(2, "0");
+}
+
+function updateTimer() {
+  timer.textContent = formatTime(elapsed());
+  if (running) {
+    animationId = requestAnimationFrame(updateTimer);
+  }
+}
+
+startBtn.addEventListener("click", () => {
+  if (started) return;
+  started = true;
+  running = true;
+  startAt = performance.now();
+
+  startBtn.disabled = true;
+  stopBtn.disabled = false;
+  recordBtn.disabled = false;
+  statusText.textContent = "計測中";
+  updateTimer();
+});
+
+stopBtn.addEventListener("click", () => {
+  if (!running) return;
+
+  elapsedBefore += performance.now() - startAt;
+  running = false;
+  cancelAnimationFrame(animationId);
+
+  timer.textContent = formatTime(elapsedBefore);
+  stopBtn.disabled = true;
+  recordBtn.disabled = true;
+  statusText.textContent = "計測終了";
+});
+
+recordBtn.addEventListener("click", () => {
+  if (!running) return;
+
+  const ms = elapsed();
+  records.push({
+    rank: records.length + 1,
+    ms: ms
+  });
+
+  renderRecords();
+});
+
+undoBtn.addEventListener("click", () => {
+  if (records.length === 0) return;
+  records.pop();
+  renderRecords();
+});
+
+function renderRecords() {
+  count.textContent = records.length + "人";
+  undoBtn.disabled = records.length === 0;
+  downloadBtn.disabled = records.length === 0;
+
+  if (records.length === 0) {
+    recordsBody.innerHTML =
+      '<tr><td colspan="2" class="empty">まだ記録はありません</td></tr>';
+    return;
+  }
+
+  recordsBody.innerHTML = records.map((item, index) => `
+    <tr>
+      <td>${index + 1}位</td>
+      <td>${formatTime(item.ms)}</td>
+    </tr>
+  `).join("");
+}
+
+downloadBtn.addEventListener("click", () => {
+  if (records.length === 0) return;
+
+  const rows = [
+    ["順位", "経過タイム"],
+    ...records.map((item, index) => [
+      index + 1,
+      formatTime(item.ms)
+    ])
+  ];
+
+  const csv = "\uFEFF" + rows.map(row =>
+    row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(",")
+  ).join("\r\n");
+
+  const blob = new Blob([csv], {
+    type: "text/csv;charset=utf-8;"
+  });
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const now = new Date();
+  const filename =
+    "持久走記録_" +
+    now.getFullYear() +
+    String(now.getMonth() + 1).padStart(2, "0") +
+    String(now.getDate()).padStart(2, "0") +
+    ".csv";
+
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+</script>
+</body>
+</html>
