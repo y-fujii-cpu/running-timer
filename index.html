@@ -1,4 +1,4 @@
-
+```html
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -223,8 +223,12 @@ function updateTimer() {
   }
 }
 
+// スタート・再スタート
 startBtn.addEventListener("click", () => {
-  if (started) return;
+  if (running) return;
+
+  const isResume = started;
+
   started = true;
   running = true;
   startAt = performance.now();
@@ -232,10 +236,13 @@ startBtn.addEventListener("click", () => {
   startBtn.disabled = true;
   stopBtn.disabled = false;
   recordBtn.disabled = false;
-  statusText.textContent = "計測中";
+
+  statusText.textContent = isResume ? "計測再開中" : "計測中";
+
   updateTimer();
 });
 
+// ストップ（一時停止）
 stopBtn.addEventListener("click", () => {
   if (!running) return;
 
@@ -244,15 +251,20 @@ stopBtn.addEventListener("click", () => {
   cancelAnimationFrame(animationId);
 
   timer.textContent = formatTime(elapsedBefore);
+
+  startBtn.disabled = false;
   stopBtn.disabled = true;
   recordBtn.disabled = true;
-  statusText.textContent = "計測終了";
+
+  statusText.textContent = "一時停止中（スタートで再開）";
 });
 
+// ゴール記録
 recordBtn.addEventListener("click", () => {
   if (!running) return;
 
   const ms = elapsed();
+
   records.push({
     rank: records.length + 1,
     ms: ms
@@ -261,6 +273,7 @@ recordBtn.addEventListener("click", () => {
   renderRecords();
 });
 
+// 直前の記録を取り消す
 undoBtn.addEventListener("click", () => {
   if (records.length === 0) return;
   records.pop();
@@ -286,6 +299,7 @@ function renderRecords() {
   `).join("");
 }
 
+// CSVダウンロード
 downloadBtn.addEventListener("click", () => {
   if (records.length === 0) return;
 
@@ -325,3 +339,4 @@ downloadBtn.addEventListener("click", () => {
 </script>
 </body>
 </html>
+```
